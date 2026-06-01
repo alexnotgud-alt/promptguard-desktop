@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PromptGuard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 13px;
+    color: #1a1a1a;
+    background: #fff;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #d0d0d0;
+    border-radius: 8px;
+    user-select: none;
+  }
+
+  /* ── Header ── */
+  #pg-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    background: #f5f5f5;
+    border-bottom: 1px solid #d0d0d0;
+    border-radius: 8px 8px 0 0;
+    cursor: grab;
+    flex-shrink: 0;
+    -webkit-app-region: no-drag; /* we do drag manually */
+  }
+  #pg-header:active { cursor: grabbing; }
+
+  #pg-header-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  #pg-status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #2d7af6;
+    flex-shrink: 0;
+  }
+  #pg-status-dot.none { background: #ccc; }
+
+  #pg-header-right { display: flex; gap: 6px; align-items: center; }
+
+  .pg-header-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 11px;
+    color: #555;
+    padding: 2px 7px;
+    border-radius: 3px;
+    line-height: 1.5;
+  }
+  .pg-header-btn:hover { background: #e0e0e0; }
+
+  /* ── Body ── */
+  #pg-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Constraint list ── */
+  #pg-list {
+    flex: 1;
+    overflow: hidden;
+    padding: 6px 0;
+  }
+
+  .pg-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 12px;
+    transition: background 0.1s;
+  }
+  .pg-row:hover { background: #f9f9f9; }
+
+  .pg-text {
+    flex: 1;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #222;
+    padding-top: 1px;
+  }
+  .pg-text.off { color: #999; }
+
+  /* Toggle switch */
+  .pg-switch {
+    position: relative;
+    width: 32px; height: 18px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .pg-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .pg-slider {
+    position: absolute; inset: 0;
+    background: #ccc;
+    border-radius: 18px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .pg-slider::before {
+    content: "";
+    position: absolute;
+    width: 12px; height: 12px;
+    left: 3px; top: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.15s;
+  }
+  .pg-switch input:checked + .pg-slider { background: #2d7af6; }
+  .pg-switch input:checked + .pg-slider::before { transform: translateX(14px); }
+
+  /* ── Pagination ── */
+  #pg-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 5px 12px;
+    border-top: 1px solid #eee;
+  }
+  .pg-page-btn {
+    background: none;
+    border: 1px solid #d0d0d0;
+    border-radius: 4px;
+    width: 26px; height: 22px;
+    cursor: pointer;
+    font-size: 13px;
+    color: #444;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+  }
+  .pg-page-btn:hover:not(:disabled) { background: #e8e8e8; }
+  .pg-page-btn:disabled { color: #ccc; border-color: #e8e8e8; cursor: default; }
+  #pg-page-label { font-size: 11px; color: #666; min-width: 36px; text-align: center; }
+
+  /* ── Divider ── */
+  .pg-divider { height: 1px; background: #e8e8e8; margin: 2px 0; }
+
+  /* ── Bulk buttons ── */
+  #pg-bulk-row {
+    display: flex;
+    gap: 6px;
+    padding: 6px 12px;
+  }
+  .pg-bulk-btn {
+    flex: 1;
+    padding: 5px 0;
+    font-size: 11px;
+    font-family: inherit;
+    background: #f0f0f0;
+    border: 1px solid #d0d0d0;
+    border-radius: 4px;
+    cursor: pointer;
+    color: #333;
+  }
+  .pg-bulk-btn:hover { background: #e4e4e4; }
+
+  /* ── Add constraint ── */
+  #pg-add-section {
+    padding: 4px 12px 6px;
+    border-top: 1px solid #e8e8e8;
+  }
+  .pg-add-label {
+    font-size: 11px;
+    color: #777;
+    cursor: pointer;
+    padding: 2px 0;
+    display: block;
+  }
+  .pg-add-label:hover { color: #333; }
+  #pg-add-row {
+    display: none;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  #pg-custom-input {
+    flex: 1;
+    font-size: 12px;
+    font-family: inherit;
+    border: 1px solid #d0d0d0;
+    border-radius: 4px;
+    padding: 5px 7px;
+    outline: none;
+    color: #1a1a1a;
+  }
+  #pg-custom-input:focus { border-color: #2d7af6; }
+  #pg-add-btn {
+    font-size: 11px;
+    font-family: inherit;
+    background: #2d7af6;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 5px 10px;
+    cursor: pointer;
+  }
+  #pg-add-btn:hover { background: #1a6ae0; }
+
+  /* ── Send button ── */
+  #pg-send-btn {
+    margin: 0 12px 10px;
+    padding: 9px;
+    background: #2d7af6;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    width: calc(100% - 24px);
+    flex-shrink: 0;
+  }
+  #pg-send-btn:hover { background: #1a6ae0; }
+  #pg-send-btn:active { background: #1558c0; }
+
+  #pg-send-hint {
+    text-align: center;
+    font-size: 10px;
+    color: #aaa;
+    padding: 0 12px 8px;
+    flex-shrink: 0;
+  }
+  kbd {
+    font-family: inherit;
+    background: #f0f0f0;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    padding: 1px 4px;
+    font-size: 10px;
+    color: #555;
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div id="pg-header">
+  <div id="pg-header-left">
+    <span id="pg-status-dot" class="none"></span>
+    PromptGuard
+  </div>
+  <div id="pg-header-right">
+    <button class="pg-header-btn" id="pg-close-btn">✕</button>
+  </div>
+</div>
+
+<!-- Body -->
+<div id="pg-body">
+  <div id="pg-list"></div>
+
+  <div id="pg-pagination">
+    <button class="pg-page-btn" id="pg-prev">&#8592;</button>
+    <span id="pg-page-label"></span>
+    <button class="pg-page-btn" id="pg-next">&#8594;</button>
+  </div>
+
+  <div class="pg-divider"></div>
+
+  <div id="pg-bulk-row">
+    <button class="pg-bulk-btn" id="pg-enable-all">Enable all</button>
+    <button class="pg-bulk-btn" id="pg-disable-all">Disable all</button>
+  </div>
+
+  <div id="pg-add-section">
+    <span class="pg-add-label" id="pg-add-label">+ Add custom constraint</span>
+    <div id="pg-add-row">
+      <input id="pg-custom-input" type="text" placeholder="Type constraint text…"/>
+      <button id="pg-add-btn">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- Send -->
+<button id="pg-send-btn">⬆ Inject &amp; Send</button>
+<p id="pg-send-hint">or press <kbd>⌘⇧↵</kbd> while typing in Claude</p>
+
+<script>
+  const PAGE_SIZE = 5;
+  let constraints = [];
+  let page = 0;
+  let addOpen = false;
+
+  // ── Load ───────────────────────────────────────────────────────────────────
+  window.pg.getConstraints().then(data => {
+    constraints = data;
+    render();
+  });
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+  function totalPages() { return Math.max(1, Math.ceil(constraints.length / PAGE_SIZE)); }
+
+  function render() {
+    const list = document.getElementById("pg-list");
+    list.innerHTML = "";
+
+    const pages = totalPages();
+    if (page >= pages) page = pages - 1;
+
+    const start = page * PAGE_SIZE;
+    constraints.slice(start, start + PAGE_SIZE).forEach((c, li) => {
+      const gi  = start + li;
+      const row = document.createElement("div");
+      row.className = "pg-row";
+
+      const label = document.createElement("label");
+      label.className = "pg-switch";
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.checked = c.active;
+      chk.onchange = () => { constraints[gi].active = chk.checked; save(); render(); };
+      const slider = document.createElement("span");
+      slider.className = "pg-slider";
+      label.append(chk, slider);
+
+      const span = document.createElement("span");
+      span.className = "pg-text" + (c.active ? "" : " off");
+      span.textContent = c.text;
+
+      const del = document.createElement("button");
+      del.textContent = "×";
+      del.title = "Remove";
+      del.style.cssText = "background:none;border:none;cursor:pointer;color:#bbb;font-size:15px;line-height:1;padding:0 2px;flex-shrink:0;margin-top:1px";
+      del.onmouseover = () => { del.style.color = "#e00"; };
+      del.onmouseout  = () => { del.style.color = "#bbb"; };
+      del.onclick = () => {
+        constraints.splice(gi, 1);
+        if (page >= totalPages()) page = totalPages() - 1;
+        save(); render();
+      };
+
+      row.append(label, span, del);
+      list.appendChild(row);
+    });
+
+    // Pagination
+    document.getElementById("pg-page-label").textContent = (page + 1) + " / " + pages;
+    document.getElementById("pg-prev").disabled = page === 0;
+    document.getElementById("pg-next").disabled = page === pages - 1;
+
+    // Status dot
+    const anyActive = constraints.some(c => c.active);
+    document.getElementById("pg-status-dot").className = anyActive ? "" : "none";
+  }
+
+  function save() { window.pg.saveConstraints(constraints); }
+
+  // ── Pagination ─────────────────────────────────────────────────────────────
+  document.getElementById("pg-prev").onclick = () => { if (page > 0) { page--; render(); } };
+  document.getElementById("pg-next").onclick = () => { if (page < totalPages() - 1) { page++; render(); } };
+
+  // ── Bulk ───────────────────────────────────────────────────────────────────
+  document.getElementById("pg-enable-all").onclick  = () => { constraints.forEach(c => c.active = true);  save(); render(); };
+  document.getElementById("pg-disable-all").onclick = () => { constraints.forEach(c => c.active = false); save(); render(); };
+
+  // ── Add constraint ─────────────────────────────────────────────────────────
+  document.getElementById("pg-add-label").onclick = () => {
+    addOpen = !addOpen;
+    document.getElementById("pg-add-row").style.display = addOpen ? "flex" : "none";
+    if (addOpen) document.getElementById("pg-custom-input").focus();
+  };
+
+  function doAdd() {
+    const input = document.getElementById("pg-custom-input");
+    const text = input.value.trim();
+    if (!text) return;
+    constraints.push({ id: "cc" + Date.now(), text, active: true });
+    page = totalPages() - 1;
+    save(); render();
+    input.value = "";
+    addOpen = false;
+    document.getElementById("pg-add-row").style.display = "none";
+  }
+  document.getElementById("pg-add-btn").onclick = doAdd;
+  document.getElementById("pg-custom-input").onkeydown = e => {
+    if (e.key === "Enter")  doAdd();
+    if (e.key === "Escape") { addOpen = false; document.getElementById("pg-add-row").style.display = "none"; }
+  };
+
+  // ── Send ───────────────────────────────────────────────────────────────────
+  document.getElementById("pg-send-btn").onclick = () => window.pg.injectAndSend();
+
+  // ── Close ──────────────────────────────────────────────────────────────────
+  document.getElementById("pg-close-btn").onclick = () => window.pg.closeWindow();
+
+  // ── Drag ───────────────────────────────────────────────────────────────────
+  let dragging = false, sx, sy;
+
+  document.getElementById("pg-header").addEventListener("mousedown", e => {
+    if (e.target.id === "pg-close-btn") return;
+    dragging = true;
+    sx = e.screenX; sy = e.screenY;
+    e.preventDefault();
+  });
+  document.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    window.pg.dragWindow(e.screenX - sx, e.screenY - sy);
+    sx = e.screenX; sy = e.screenY;
+  });
+  document.addEventListener("mouseup", () => { dragging = false; });
+</script>
+</body>
+</html>
